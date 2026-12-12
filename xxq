@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+ROOT="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
+DATA="${XXQ_DATA_HOME:-$HOME/.local/share/xxq}"
+DISTRO="${XXQ_DISTRO:-ubuntu}"
+TOOLS="$DATA/tools"
+SIGNER="$TOOLS/plumesign"
+USB_HELPER="$TOOLS/termux-usbmuxd"
+JIT_HOME="$TOOLS/jitserver"
+PORT="${XXQ_USB_PORT:-27182}"
+MUX_PID=""
+die(){ printf 'xxQ: %s\n' "$*" >&2; exit 1; }
+need(){ command -v "$1" >/dev/null || die "Missing $1. See docs/SETUP.md."; }
+usage(){ cat <<'TXT'
+xxQ 0.1.0-alpha — iOS toolkit for Android
+Usage:
+  xxq setup              Check prerequisites and create local runtime directories
+  xxq doctor             Diagnose dependencies (no account data shown)
+  xxq devices            List trusted USB devices
+  xxq pair               Request standard iOS trust/pairing
+  xxq account            Open upstream Apple account login
+  xxq sign INPUT.ipa [OUTPUT.ipa]
+  xxq install SIGNED.ipa Install to the single connected iPhone
+  xxq apps               List installed user apps
+  xxq jit [ps2]          Experimental ARMSX2 activation + detach
+  xxq version
+TXT
+}
+ubuntu(){ proot-distro login "$DISTRO" --shared-tmp "$@"; }
+count_usb(){ USBMUXD_SOCKET_ADDRESS="$1" idevice_id -l 2>/dev/null | awk 'NF{n++} END{print n+0}'; }
+connect(){
+  need idevice_id; need termux-usb; need python3
+  local candidate n path
+  for candidate in "${USBMUXD_SOCKET_ADDRESS:-}" "127.0.0.1:$PORT" 127.0.0.1:27016 127.0.0.1:27017; do
+    [ -n "$candidate" ] || continue
+    n="$(count_usb "$candidate" || true)"
+    if [ "$n" = 1 ]; then export USBMUXD_SOCKET_ADDRESS="$candidate"; return; fi
+    if [ "$n" -gt 1 ] 2>/dev/null; then die "Connect only one iPhone."; fi
+  done
+  [ -x "$USB_HELPER" ] || die "Missing USB helper. See docs/SETUP.md."
+  path="$(termux-usb -l | python3 -c 'import json,sys; a=json.load(sys.stdin); print(a[0] if len(a)==1 else "")')"
+  [ -n "$path" ] || die "Connect one USB device, unlock iPhone and allow Termux USB access."
+  mkdir -p "$DATA/runtime"
+  export USBMUXD_SOCKET_ADDRESS="127.0.0.1:$PORT"
+  "$USB_HELPER" -f -s "$USBMUXD_SOCKET_ADDRESS" -p NONE "$path" >"$DATA/runtime/usb.log" 2>&1 &
+  MUX_PID=$!
+  for _ in $(seq 1 15); do
+    [ "$(count_usb "$USBMUXD_SOCKET_ADDRESS" || true)" = 1 ] && return
+    sleep 1
+  done
+  die "iPhone not detected. Check USB permission, cable, trust and port."
+}
+cleanup(){ if [ -n "$MUX_PID" ]; then kill "$MUX_PID" 2>/dev/null || true; fi; }
+trap cleanup EXIT
+doctor(){
+  local failed=0 x
+  for x in python3 termux-usb idevice_id idevicepair proot-distro; do
+    if command -v "$x" >/dev/null; then echo "[OK] $x"; else echo "[MISSING] $x"; failed=1; fi
+  done
+  for x in "$SIGNER" "$USB_HELPER" "$JIT_HOME/AppRun"; do
+    if [ -x "$x" ]; then printf '[OK] %s\n' "$(basename "$x")"; else printf '[MISSING] %s\n' "$(basename "$x")"; failed=1; fi
+  done
+  if command -v proot-distro >/dev/null && ubuntu -- /bin/bash -c 'command -v ideviceinstaller && command -v Xvfb && command -v xdotool && command -v import && python3 -c "import PIL"' >/dev/null 2>&1; then
+    echo "[OK] Ubuntu dependencies"
+  else echo "[MISSING] Ubuntu dependencies"; failed=1; fi
+  return "$failed"
+}
+ipa(){ [ -f "$1" ] || die "IPA file not found."; python3 "$ROOT/lib/ipa.py" "$1" || die "Invalid IPA."; }
+cmd="${1:-help}"; [ "$#" -eq 0 ] || shift
+case "$cmd" in
+  help|-h|--help) usage ;;
+  version|-v|--version) echo "xxQ 0.1.0-alpha" ;;
+  setup) mkdir -p "$TOOLS" "$DATA/runtime"; chmod 700 "$DATA" "$TOOLS" "$DATA/runtime"; doctor ;;
+  doctor) doctor ;;
+  devices) connect; idevice_id -l ;;
+  pair) connect; idevicepair pair ;;
+  account)
+    need proot-distro; [ -x "$SIGNER" ] || die "Install signer first."
+    ubuntu --bind "$(realpath "$SIGNER"):/mnt/xxq-plumesign" -- /mnt/xxq-plumesign account login ;;
+  sign)
+    [ "$#" -ge 1 ] && [ "$#" -le 2 ] || die "Usage: xxq sign INPUT.ipa [OUTPUT.ipa]"
+    ipa "$1"; [ -x "$SIGNER" ] || die "Install signer first."
+    input="$(realpath "$1")"; output="$(realpath -m "${2:-${input%.ipa}-Signed.ipa}")"
+    [ "$input" != "$output" ] && [ ! -e "$output" ] || die "Output already exists or equals input."
+    [ -d "$(dirname "$output")" ] || die "Output directory does not exist."
+    connect
+    udid="$(idevice_id -l)"
+    stage="$(mktemp -d "$DATA/runtime/sign.XXXXXX")"
+    trap 'rm -rf -- "$stage"; cleanup' EXIT
+    cp -- "$input" "$stage/input.ipa"
+    ubuntu --bind "$(realpath "$SIGNER"):/mnt/xxq-plumesign" --bind "$stage:/mnt/xxq-stage" -- /mnt/xxq-plumesign sign --apple-id --package /mnt/xxq-stage/input.ipa --output /mnt/xxq-stage/output.ipa --udid "$udid"
+    ipa "$stage/output.ipa"
+    (set -o noclobber; cat "$stage/output.ipa" > "$output")
+    printf 'Signed IPA: %s\n' "$output" ;;
+  install)
+    [ "$#" -eq 1 ] || die "Usage: xxq install SIGNED.ipa"
+    ipa "$1"; connect
+    input="$(realpath "$1")"
+    ubuntu --bind "$input:/mnt/xxq-install.ipa" -- /usr/bin/env USBMUXD_SOCKET_ADDRESS="$USBMUXD_SOCKET_ADDRESS" ideviceinstaller -w install /mnt/xxq-install.ipa ;;
+  apps)
+    connect; ubuntu -- /usr/bin/env USBMUXD_SOCKET_ADDRESS="$USBMUXD_SOCKET_ADDRESS" ideviceinstaller list ;;
+  jit)
+    [ "$#" -le 1 ] && [ "${1:-ps2}" = ps2 ] || die "Alpha supports ARMSX2 only."
+    [ -x "$JIT_HOME/AppRun" ] || die "Install JITserver 1.2.0 first."
+    [ -f "$ROOT/assets/ui-reference.png" ] && [ -f "$ROOT/assets/detach-reference.png" ] || die "Local JIT calibration required. See docs/SETUP.md."
+    connect
+    [[ "$USBMUXD_SOCKET_ADDRESS" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || die "JIT requires a loopback TCP USB bridge."
+    session="$(mktemp -d "$DATA/runtime/jit.XXXXXX")"
+    ubuntu --bind "$ROOT:/mnt/xxq" --bind "$(realpath "$JIT_HOME"):/mnt/jitserver" --bind "$session:/run" --bind "$session:/mnt/jit-runtime" -- /usr/bin/python3 -u /mnt/xxq/lib/jit_ps2.py "${BASH_REMATCH[1]}" ;;
+  *) usage; exit 2 ;;
+esac
