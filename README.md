@@ -90,18 +90,7 @@ The public alpha requires local UI calibration fixtures and JITserver 1.2.0. See
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A[Android / Termux] --> B[xxQ CLI]
-    B --> C[USB permission and USBMuxD]
-    B --> D[Ubuntu PRoot]
-    D --> E[PlumeSign]
-    D --> F[ideviceinstaller]
-    D --> G[JITserver]
-    F --> C
-    G --> C
-    C --> H[Trusted iOS device]
-```
+![xxQ architecture: Android, Termux, Ubuntu PRoot, USBMuxD and trusted iOS device](docs/architecture.svg)
 
 ## Compatibility
 

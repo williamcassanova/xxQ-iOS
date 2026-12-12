@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="510" viewBox="0 0 720 510" role="img" aria-labelledby="title desc">
+<title id="title">xxQ system architecture</title><desc id="desc">Android Termux runs the xxQ CLI. Ubuntu PRoot hosts signing, installation and JIT tools. Installation and debugging communicate through USBMuxD with a trusted iOS device.</desc>
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#a5b4fc"/></marker></defs>
+<rect x="1" y="1" width="718" height="508" rx="20" fill="#111827" stroke="#374151"/>
+<g font-family="system-ui, sans-serif" text-anchor="middle" fill="#f3f4f6">
+<text x="360" y="34" font-size="13" letter-spacing="3" fill="#a5b4fc">xxQ SYSTEM ARCHITECTURE</text>
+<g fill="#1f2937" stroke="#4b5563"><rect x="230" y="53" width="260" height="52" rx="10"/><rect x="230" y="132" width="260" height="54" rx="10" fill="#312e81" stroke="#818cf8"/><rect x="65" y="219" width="590" height="136" rx="13"/><rect x="85" y="274" width="165" height="56" rx="8"/><rect x="277" y="274" width="166" height="56" rx="8"/><rect x="470" y="274" width="165" height="56" rx="8"/><rect x="230" y="383" width="260" height="45" rx="9"/><rect x="230" y="451" width="260" height="41" rx="9" fill="#134e4a" stroke="#5eead4"/></g>
+<g font-size="17" font-weight="600"><text x="360" y="76">Android / Termux</text><text x="360" y="155">xxQ CLI</text><text x="360" y="245">Ubuntu PRoot</text><text x="167" y="297">PlumeSign</text><text x="360" y="297">ideviceinstaller</text><text x="552" y="297">JITserver</text><text x="360" y="410">USB / USBMuxD</text><text x="360" y="477">Trusted iOS device</text></g>
+<g font-size="12" fill="#cbd5e1"><text x="360" y="94">Android host environment</text><text x="360" y="174">Unified command interface</text><text x="167" y="316">IPA signing</text><text x="360" y="316">App installation</text><text x="552" y="316">Debugging / JIT</text></g>
+</g>
+<g stroke="#a5b4fc" stroke-width="1.8" fill="none" marker-end="url(#arrow)"><path d="M360 105 V129"/><path d="M360 186 V216"/><path d="M360 330 V380"/><path d="M552 330 V366 H430 V380"/><path d="M360 428 V448"/><path d="M490 159 H681 V405 H493"/></g>
+</svg>
