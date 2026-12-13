@@ -32,6 +32,10 @@ public:
         for(auto& x:axes) { if(!std::isfinite(x)) return false; x=std::clamp(x,-1.f,1.f); }
         s.input={buttons,axes,true}; s.seen=now; return true;
     }
+    bool authorized(int i,const std::string& token,Clock::time_point now=Clock::now()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return i>=0 && i<2 && lease(slots_[i],now) && slots_[i].token==token;
+    }
     bool leave(int i,const std::string& token) {
         std::lock_guard<std::mutex> lock(mutex_);
         if(i<0||i>1||token.empty()||slots_[i].token!=token) return false;

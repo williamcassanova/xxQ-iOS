@@ -30,11 +30,16 @@ changes[header]=header.read_text()+"""
 @interface ARMSX2Bridge (XXQPad)
 + (nonnull NSString*)xxqStart NS_SWIFT_NAME(xxqStart());
 + (void)xxqStop NS_SWIFT_NAME(xxqStop());
++ (void)xxqVideoStart NS_SWIFT_NAME(xxqVideoStart());
++ (void)xxqVideoStop NS_SWIFT_NAME(xxqVideoStop());
++ (void)xxqVideoQuality:(NSInteger)width NS_SWIFT_NAME(xxqVideoQuality(_:));
++ (nonnull NSString*)xxqVideoStatus NS_SWIFT_NAME(xxqVideoStatus());
 + (nonnull NSString*)xxqStatus NS_SWIFT_NAME(xxqStatus());
 @end
 """
 edit("Swift/Controls/GamepadSettingsView.swift",'            "settings.game-controller.local-multiplayer",','            "settings.game-controller.local-multiplayer",\n            "settings.game-controller.xxq-pad",')
 edit("Swift/Controls/GamepadSettingsView.swift","            mappingSection\n","            SettingsGroup {\n                XXQPadSettingsView().settingsRow(\"settings.game-controller.xxq-pad\", line: \"Local Wi-Fi controllers\")\n            }\n            mappingSection\n")
+edit("CMakeLists.txt",'		"-framework UIKit"','		"-framework UIKit"\n\t\t"-framework ReplayKit"\n\t\t"-framework CoreImage"\n\t\t"-framework CoreMedia"\n\t\t"-framework CoreVideo"\n\t\t"-framework AudioToolbox"')
 plist=ios/"Info.plist.in"
 s=plist.read_text()
 if "NSLocalNetworkUsageDescription" not in s:

@@ -1,1 +1,30 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;background:#0b0e17;color:#e5e7f1;font-family:system-ui,sans-serif;overscroll-behavior:none;min-height:100%;}body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#141927;gap:8px;font-size:12px}header strong{font-size:18px;letter-spacing:2px}header strong span{color:#a78bfa}button{color:inherit;font:inherit;background:#20283b;border:1px solid #48526b;border-radius:12px;touch-action:none;user-select:none;cursor:pointer}button.active{background:#6254b6;border-color:#d0c4ff;transform:scale(.94)}#join,#monitor{max-width:620px;margin:22px auto;padding:18px;text-align:center}#pin{background:#161d2b;border:1px solid #65718c;border-radius:10px;padding:12px;color:#fff;text-align:center;font-size:22px;width:180px}.choose{display:flex;justify-content:center;gap:8px;margin:14px 0}.choose button,#back{padding:12px}#error{color:#fda4af}#pad{touch-action:none;user-select:none;padding:6px 18px 8px;max-width:1000px;margin:auto;height:calc(100dvh - 48px);min-height:260px;display:flex;flex-direction:column;justify-content:space-between}#pad[hidden],[hidden]{display:none!important}.shoulders,.controls,.analog{display:flex;justify-content:space-between;align-items:center;gap:10px}.shoulders button{width:17%;height:32px;font-weight:700}.controls{flex:1}.dpad,.face{display:grid;grid-template-columns:repeat(3,clamp(33px,10vh,55px));grid-template-rows:repeat(3,clamp(33px,10vh,55px));gap:2px}.dpad button,.face button{font-size:clamp(17px,5vh,28px);padding:0}.face button{border-radius:50%}.up{grid-area:1/2}.left{grid-area:2/1}.right{grid-area:2/3}.down{grid-area:3/2}.face .up{color:#6ee7b7}.face .right{color:#fda4af}.face .down{color:#93c5fd}.face .left{color:#e9a8ff}.center{display:flex;gap:6px}.center button{font-size:10px;padding:9px}.analog{justify-content:space-evenly}.analog>div{display:grid;justify-items:center;gap:3px}.analog button{font-size:10px;padding:4px 10px}.stick{position:relative;width:clamp(70px,23vh,115px);aspect-ratio:1;border-radius:50%;background:#151b28;border:2px solid #46516b;touch-action:none}.stick i{position:absolute;width:50%;height:50%;top:25%;left:25%;border-radius:50%;background:#35405a;border:2px solid #7181a4;pointer-events:none}.mon{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.mon pre{background:#1c2535;padding:16px;text-align:left;min-width:160px}#full{padding:4px 9px}@media(orientation:portrait){#pad{height:calc(100dvh - 50px);justify-content:center;gap:24px}.controls{flex:0}.dpad,.face{grid-template-columns:repeat(3,10vw);grid-template-rows:repeat(3,10vw)}.center{flex-direction:column}}
+/* Remote play overlay: actual PS2 layout, touch targets remain independent. */
+#pad{position:relative;max-width:none;overflow:hidden;height:calc(100dvh - 42px);min-height:0;padding:0;isolation:isolate}
+#screen{position:absolute;inset:0;z-index:-1;background:#080a0f;display:grid;place-items:center;overflow:hidden;pointer-events:none}
+#screen img{position:absolute;width:100%;height:100%;object-fit:contain;display:none}
+#screen img.ready{display:block}
+#screen #videoStatus{color:#c6c9d6;font-size:13px;background:#151923bb;padding:8px 14px;border-radius:8px}
+#viewbar{position:absolute;top:2px;left:50%;transform:translateX(-50%);display:flex;gap:4px;z-index:2}
+#viewbar button{padding:5px 8px;font-size:10px;background:#101625c9}
+#pad .shoulders,#pad .controls,#pad .analog{position:absolute;left:0;right:0;pointer-events:none}
+#pad button,#pad .stick{pointer-events:auto}
+#pad .shoulders{top:36px;padding:0 3vw;gap:5px}
+#pad .shoulders button{width:16%;height:30px}
+#pad .shoulders span{visibility:hidden}
+#pad .controls{top:50%;transform:translateY(-50%);padding:0 2vw;align-items:center}
+#pad .dpad,#pad .face{grid-template-columns:repeat(3,clamp(29px,10dvh,48px));grid-template-rows:repeat(3,clamp(29px,10dvh,48px));gap:2px}
+#pad .center{position:absolute;left:50%;top:calc(100% + 18px);transform:translateX(-50%);flex-direction:row;gap:6px}
+#pad .center button{font-size:10px;padding:7px 10px}
+#pad .analog{bottom:4px;justify-content:space-between;padding:0 19vw;align-items:end}
+#pad .analog .stick{width:clamp(48px,19dvh,83px)}
+#pad #disconnect{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);padding:5px 10px}
+#pad button[data-bit],#pad .stick{background:#171c2bb8;border-color:#bac0d58c;box-shadow:0 2px 5px #0005}
+#pad button[data-bit].active{background:#6254b6e8}
+#pad.faint button[data-bit],#pad.faint .stick{opacity:.44}
+#pad.faint button[data-bit].active{opacity:1}
+#screen[data-crop="top"] img{height:200%;top:0;object-fit:fill}
+#screen[data-crop="bottom"] img{height:200%;bottom:0;object-fit:fill}
+#screen[data-crop="left"] img{width:200%;left:0;object-fit:fill}
+#screen[data-crop="right"] img{width:200%;right:0;object-fit:fill}
+@media(orientation:portrait){#screen{bottom:42%}#pad .controls{top:71%}#pad .shoulders{top:55%;padding:0 4vw}#pad .dpad,#pad .face{grid-template-columns:repeat(3,10vw);grid-template-rows:repeat(3,10vw)}#pad .analog{padding:0 17vw}#pad .center{top:100%}#viewbar{top:2px}}

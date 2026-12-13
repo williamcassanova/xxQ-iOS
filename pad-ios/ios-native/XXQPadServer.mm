@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "ARMSX2Bridge.h"
 #import <UIKit/UIKit.h>
+#import <ReplayKit/ReplayKit.h>
+#import <CoreImage/CoreImage.h>
+#import <ImageIO/ImageIO.h>
+#import <AudioToolbox/AudioToolbox.h>
+#include <cstring>
+#include <deque>
+#include "pcsx2/Host.h"
+#include "pcsx2/VMManager.h"
+void ARMSX2ApplyIOSMultitapConfig(const char* reason);
 #include "XXQPadState.h"
 #include "XXQPadWeb.h"
 #include "pcsx2/SIO/Pad/Pad.h"
@@ -28,6 +37,121 @@ std::string address, pin;
 int listenFd=-1;
 constexpr int port=8092;
 using Clock=XXQPadState::Clock;
+std::mutex frameMutex;
+std::string latestFrame;
+std::atomic<unsigned> captureEpoch{0};
+std::atomic<bool> captureEnabled{false};
+std::mutex audioMutex;
+std::deque<int16_t> audioSamples;
+uint64_t audioCursor=0;
+constexpr unsigned audioRate=24000;
+void captureAudio(CMSampleBufferRef buffer,unsigned generation) {
+    auto format=CMSampleBufferGetFormatDescription(buffer);
+    const auto* asbd=format?CMAudioFormatDescriptionGetStreamBasicDescription(format):nullptr;
+    if(!asbd || asbd->mFormatID!=kAudioFormatLinearPCM || asbd->mSampleRate<8000 || asbd->mSampleRate>192000 || asbd->mChannelsPerFrame<1 || asbd->mChannelsPerFrame>8)return;
+    const bool floating=(asbd->mFormatFlags&kAudioFormatFlagIsFloat)!=0;
+    if((asbd->mFormatFlags&kAudioFormatFlagIsBigEndian) || (floating?asbd->mBitsPerChannel!=32:asbd->mBitsPerChannel!=16 || !(asbd->mFormatFlags&kAudioFormatFlagIsSignedInteger)))return;
+    size_t needed=0;
+    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(buffer,&needed,nullptr,0,nullptr,nullptr,0,nullptr);
+    if(!needed || needed>4096)return;
+    std::vector<uint64_t> storage((needed+7)/8);
+    auto* list=reinterpret_cast<AudioBufferList*>(storage.data());
+    CMBlockBufferRef backing=nullptr;
+    if(CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(buffer,nullptr,list,needed,kCFAllocatorDefault,kCFAllocatorDefault,0,&backing)!=noErr){if(backing)CFRelease(backing);return;}
+    const auto frames=CMSampleBufferGetNumSamples(buffer);
+    const size_t bytes=floating?4:2;
+    std::vector<int16_t> pcm;
+    if(frames>0 && frames<20000 && list->mNumberBuffers>0 && list->mNumberBuffers<=8){
+        const size_t count=(size_t)std::round(frames*audioRate/asbd->mSampleRate);
+        pcm.reserve(count);
+        for(size_t j=0;j<count;j++){
+            size_t frame=std::min((size_t)frames-1,(size_t)(j*asbd->mSampleRate/audioRate));
+            float mix=0; unsigned channels=0;
+            for(unsigned k=0;k<list->mNumberBuffers;k++){
+                auto& b=list->mBuffers[k];
+                if(!b.mData || !b.mNumberChannels || b.mNumberChannels>8)continue;
+                for(unsigned ch=0;ch<b.mNumberChannels;ch++){
+                    size_t pos=(frame*b.mNumberChannels+ch)*bytes;
+                    if(pos+bytes>b.mDataByteSize)continue;
+                    const char* src=(const char*)b.mData+pos;
+                    if(floating){float v;std::memcpy(&v,src,4);if(std::isfinite(v))mix+=v;}
+                    else{int16_t v;std::memcpy(&v,src,2);mix+=v/32768.f;}
+                    ++channels;
+                }
+            }
+            pcm.push_back((int16_t)(std::clamp(channels?mix/channels:0.f,-1.f,1.f)*32767.f));
+        }
+    }
+    if(backing)CFRelease(backing);
+    std::lock_guard<std::mutex> lock(audioMutex);
+    // Generation is checked in the capture callback before and after conversion.
+    if(!captureEnabled.load() || captureEpoch.load()!=generation)return;
+    for(auto sample:pcm)audioSamples.push_back(sample);
+    audioCursor+=pcm.size();
+    while(audioSamples.size()>audioRate)audioSamples.pop_front();
+}
+std::atomic<bool> capturePending{false};
+std::atomic<int> captureWidth{640};
+std::atomic<int64_t> lastCaptureMs{0};
+NSString* captureStatus=@"Video off"; // main queue only
+void stopCapture() {
+    const bool owned=captureEnabled.exchange(false)||capturePending.load();
+    ++captureEpoch;
+    { std::lock_guard<std::mutex> lock(frameMutex); latestFrame.clear(); }
+    { std::lock_guard<std::mutex> lock(audioMutex); audioSamples.clear(); }
+    captureStatus=@"Video off";
+    if(owned && RPScreenRecorder.sharedRecorder.isRecording)
+        [RPScreenRecorder.sharedRecorder stopCaptureWithHandler:^(NSError* error) {
+            capturePending=false;
+        }];
+}
+void startCapture() {
+    if(capturePending.exchange(true)) return;
+    RPScreenRecorder* recorder=RPScreenRecorder.sharedRecorder;
+    if(!recorder.isAvailable || recorder.isRecording) {
+        captureStatus=@"Screen capture unavailable or busy";
+        capturePending=false; return;
+    }
+    const unsigned generation=++captureEpoch;
+    captureStatus=@"Waiting for screen-sharing permission";
+    captureEnabled=true; lastCaptureMs=0;
+    recorder.microphoneEnabled=NO;
+    CIContext* context=[CIContext contextWithOptions:@{kCIContextCacheIntermediates:@NO}];
+    [recorder startCaptureWithHandler:^(CMSampleBufferRef buffer,RPSampleBufferType type,NSError* error) {
+        @autoreleasepool {
+            if(error || !captureEnabled.load() || captureEpoch.load()!=generation) return;
+            if(type==RPSampleBufferTypeAudioApp){captureAudio(buffer,generation);return;}
+            if(type!=RPSampleBufferTypeVideo)return;
+            int64_t now=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+            auto prev=lastCaptureMs.load();
+            if(now-prev<80 || !lastCaptureMs.compare_exchange_strong(prev,now))return;
+            CVImageBufferRef pixels=CMSampleBufferGetImageBuffer(buffer);
+            if(!pixels)return;
+            CIImage* image=[CIImage imageWithCVPixelBuffer:pixels];
+            CGRect ext=image.extent;
+            if(ext.size.width<1 || ext.size.height<1)return;
+            CGFloat scale=std::min(1.0,(double)captureWidth.load()/std::max(ext.size.width,ext.size.height));
+            image=[image imageByApplyingTransform:CGAffineTransformMakeScale(scale,scale)];
+            CGColorSpaceRef colors=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            NSData* jpeg=[context JPEGRepresentationOfImage:image colorSpace:colors options:@{(__bridge NSString*)kCGImageDestinationLossyCompressionQuality:@0.55}];
+            CGColorSpaceRelease(colors);
+            if(!jpeg || jpeg.length>250000)return;
+            std::lock_guard<std::mutex> lock(frameMutex);
+            if(captureEnabled.load() && captureEpoch.load()==generation)
+                latestFrame.assign((const char*)jpeg.bytes,jpeg.length);
+        }
+    } completionHandler:^(NSError* error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            capturePending=false;
+            if(captureEpoch.load()!=generation || !captureEnabled.load()){
+                if(!error && recorder.isRecording)[recorder stopCaptureWithHandler:nil];
+                return;
+            }
+            if(error){captureEnabled=false;captureStatus=@"Video permission denied or capture failed";}
+            else captureStatus=@"Video sharing active";
+        });
+    }];
+}
 struct Client {
     int fd; std::string in,out; size_t sent=0;
     Clock::time_point deadline=Clock::now()+std::chrono::seconds(2);
@@ -48,11 +172,11 @@ void nonblock(int fd) {
     fcntl(fd,F_SETFL,fcntl(fd,F_GETFL,0)|O_NONBLOCK);
     int yes=1; setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&yes,sizeof(yes));
 }
-std::string response(int code,const std::string& body,const char* mime="application/json") {
+std::string response(int code,const std::string& body,const char* mime="application/json",const std::string& extra="") {
     const char* msg=code==200?"OK":code==400?"Bad Request":code==403?"Forbidden":code==404?"Not Found":code==409?"Conflict":code==429?"Too Many Requests":"Error";
     return "HTTP/1.1 "+std::to_string(code)+" "+msg+"\r\nContent-Type: "+mime+
         "\r\nContent-Length: "+std::to_string(body.size())+
-        "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n"+body;
+        "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"+extra+"\r\n"+body;
 }
 std::string json(int code,NSString* message) {
     NSData* data=[NSJSONSerialization dataWithJSONObject:@{@"error":message} options:0 error:nullptr];
@@ -88,6 +212,27 @@ std::string route(const std::string& method,const std::string& path,const std::s
     }
     NSString* token=[m[@"token"] isKindOfClass:NSString.class]?m[@"token"]:@"";
     if(token.length!=36) return json(403,@"Join first");
+    if(path=="/audio") {
+        if(!state.authorized(i,token.UTF8String))return json(403,@"Session expired");
+        if(![m[@"cursor"] isKindOfClass:NSNumber.class])return json(400,@"Invalid audio cursor");
+        double requested=[m[@"cursor"] doubleValue];
+        if(!std::isfinite(requested)||requested<0||requested>9007199254740991.0)return json(400,@"Invalid cursor");
+        std::lock_guard<std::mutex> lock(audioMutex);
+        if(!captureEnabled.load() || audioSamples.empty())return json(409,@"Waiting for audio");
+        uint64_t first=audioCursor-audioSamples.size(),pos=(uint64_t)requested;
+        if(pos<first || pos>audioCursor || audioCursor-pos>audioRate/4)
+            pos=audioCursor-std::min<uint64_t>(audioSamples.size(),audioRate/10);
+        uint64_t end=std::min<uint64_t>(audioCursor,pos+audioRate/5);
+        std::string body;body.reserve((end-pos)*2);
+        for(auto n=pos;n<end;n++){uint16_t v=(uint16_t)audioSamples[n-first];body.push_back((char)(v&255));body.push_back((char)(v>>8));}
+        return response(200,body,"application/octet-stream","X-XXQ-Audio-Cursor: "+std::to_string(end)+"\r\n");
+    }
+    if(path=="/frame") {
+        if(!state.authorized(i,token.UTF8String))return json(403,@"Session expired");
+        std::lock_guard<std::mutex> lock(frameMutex);
+        if(latestFrame.empty() || !captureEnabled.load())return json(409,@"Waiting for video");
+        return response(200,latestFrame,"image/jpeg");
+    }
     if(path=="/leave") {state.leave(i,token.UTF8String);return ok(@{@"ok":@YES});}
     if(path!="/input") return json(404,@"Not found");
     int buttons=0;
@@ -161,6 +306,7 @@ void stopServer() {
     if(worker.joinable())worker.join();
     if(listenFd>=0){close(listenFd);listenFd=-1;}
     state.reset();
+    stopCapture();
 }
 } // namespace
 
@@ -177,7 +323,7 @@ void XXQPadApplyOnCPUThread() {
         {PadDualshock2::Inputs::PAD_R_LEFT,PadDualshock2::Inputs::PAD_R_RIGHT},{PadDualshock2::Inputs::PAD_R_UP,PadDualshock2::Inputs::PAD_R_DOWN}};
     for(int i=0;i<2;i++){
         const auto& in=inputs[i];if(!in.active&&!previous[i])continue;
-        auto* pad=Pad::GetPad(static_cast<u8>(i));if(!pad)continue;
+        auto* pad=Pad::GetPad(static_cast<u8>(i));if(!pad || pad->GetType()!=Pad::ControllerType::DualShock2)continue;
         for(unsigned b=0;b<16;b++)pad->Set(buttons[b],(in.buttons&(1u<<b))?1.f:0.f);
         for(int a=0;a<4;a++){pad->Set(axes[a][0],std::max(0.f,-in.axes[a]));pad->Set(axes[a][1],std::max(0.f,in.axes[a]));}
         previous[i]=in.active;
@@ -194,6 +340,13 @@ void XXQPadApplyOnCPUThread() {
     nonblock(listenFd);int yes=1;setsockopt(listenFd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes));
     sockaddr_in local{};local.sin_len=sizeof(local);local.sin_family=AF_INET;local.sin_port=htons(port);
     if(inet_pton(AF_INET,address.c_str(),&local.sin_addr)!=1||bind(listenFd,(sockaddr*)&local,sizeof(local))!=0||listen(listenFd,12)!=0){stopServer();return @"Cannot bind Wi-Fi listener. Check Local Network permission and port.";}
+    Host::RunOnCPUThread([](){
+        Host::SetBaseIntSettingValue("ARMSX2iOS/Gamepad","MultitapMode",1);
+        Host::SetBaseStringSettingValue("Pad1","Type","DualShock2");
+        Host::SetBaseStringSettingValue("Pad2","Type","DualShock2");
+        ARMSX2ApplyIOSMultitapConfig("xxQ Remote");
+        if(VMManager::HasValidVM()) VMManager::ApplySettings();
+    },true);
     pin=std::to_string(100000+arc4random_uniform(900000));running=true;
     static id observer=nil;
     if(!observer)observer=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*){stopServer();}];
@@ -201,6 +354,10 @@ void XXQPadApplyOnCPUThread() {
     return [self xxqStatus];
 }
 + (void)xxqStop {stopServer();}
++ (void)xxqVideoStart {if(running.load())startCapture();}
++ (void)xxqVideoStop {stopCapture();}
++ (void)xxqVideoQuality:(NSInteger)width {captureWidth=width<=480?480:width<=640?640:960;}
++ (NSString*)xxqVideoStatus {return captureStatus;}
 + (NSString*)xxqStatus {
     if(!running.load())return @"Offline";
     auto s=state.snapshot();

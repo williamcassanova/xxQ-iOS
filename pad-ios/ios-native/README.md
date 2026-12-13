@@ -33,3 +33,6 @@ are pending; portable state tests alone do not establish hardware compatibility.
 
 The overlay is GPL-3.0-or-later as an ARMSX2 integration. Preserve upstream
 copyright, license and notices when distributing a modified build.
+
+## Remote Play preview
+Start xxQ Remote Play before launching the game. It configures both normal PS2 ports as DualShock 2. Use Share screen and accept the system ReplayKit prompt. The server never captures the microphone and stops capture when backgrounded or stopped. It streams authenticated JPEG snapshots (480/640/960 maximum long edge, target 12 FPS) and experimental mono 24 kHz PCM app audio over a trusted local Wi-Fi network; no TLS or internet exposure. Browser audio requires tapping Sound. The same page provides all 16 DualShock 2 buttons, both sticks, adjustable control opacity and optional crop of a shared split-screen image. No independent game cameras. iOS compile and actual capture/input compatibility still require validation.
