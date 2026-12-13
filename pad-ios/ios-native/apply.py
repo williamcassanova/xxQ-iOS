@@ -49,7 +49,7 @@ for name,rel in [("XXQPadServer.mm","Runtime/XXQPadServer.mm"),("XXQPadState.h",
     if dest.exists():raise SystemExit("Overlay already present: "+rel)
     changes[dest]=(here/name).read_text()
 html=(here.parent/"public/index.html").read_text().replace('<link rel="stylesheet" href="/style.css">','<style>'+ (here.parent/"public/style.css").read_text()+'</style>').replace('<script src="/app.js" defer></script>','')
-html=html.replace("PIN dari Termux","PIN dari iPhone").replace("</body>","<script>"+(here/"direct.js").read_text()+"</script></body>")
+html=html.replace("PIN dari Termux","PIN dari iPhone").replace("</body>","<script>"+(here/"direct.js").read_text()+"\n"+(here/"layout.js").read_text()+"</script></body>")
 if ')XXQWEB"' in html:raise SystemExit("Raw string delimiter conflict")
 changes[ios/"Runtime/XXQPadWeb.h"]='#pragma once\nstatic constexpr char kXXQPadHTML[] = R"XXQWEB('+html+')XXQWEB";\n'
 for path,content in changes.items():path.write_text(content)

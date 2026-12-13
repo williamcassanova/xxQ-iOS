@@ -36,3 +36,6 @@ copyright, license and notices when distributing a modified build.
 
 ## Remote Play preview
 Start xxQ Remote Play before launching the game. It configures both normal PS2 ports as DualShock 2. Use Share screen and accept the system ReplayKit prompt. The server never captures the microphone and stops capture when backgrounded or stopped. It streams authenticated JPEG snapshots (480/640/960 maximum long edge, target 12 FPS) and experimental mono 24 kHz PCM app audio over a trusted local Wi-Fi network; no TLS or internet exposure. Browser audio requires tapping Sound. The same page provides all 16 DualShock 2 buttons, both sticks, adjustable control opacity and optional crop of a shared split-screen image. No independent game cameras. iOS compile and actual capture/input compatibility still require validation.
+
+### Controller layout editor
+Tap Edit layout, then drag any button or stick. Select a control to change size, opacity, visibility or remap it. Mapping swaps destinations so no duplicate assignments are produced. Save persists in browser localStorage by player and orientation; Cancel discards unsaved edits; Reset previews defaults until saved. Gameplay input is neutral while editing. Hidden controls appear as ghosts in the editor. Storage belongs to the browser origin (IP and port), so an IP change may need a new layout.

@@ -21,6 +21,8 @@ jobs:
           clang++ -std=c++17 -pthread pad-ios/ios-native/test_state.cpp -o /tmp/xxq-state-test
           /tmp/xxq-state-test
           node --check pad-ios/ios-native/direct.js
+          node --check pad-ios/ios-native/layout.js
+          node pad-ios/ios-native/test_layout.cjs
       - name: Fetch pinned ARMSX2 source
         run: |
           git init upstream

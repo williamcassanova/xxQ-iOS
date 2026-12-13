@@ -28,3 +28,36 @@
 #screen[data-crop="left"] img{width:200%;left:0;object-fit:fill}
 #screen[data-crop="right"] img{width:200%;right:0;object-fit:fill}
 @media(orientation:portrait){#screen{bottom:42%}#pad .controls{top:71%}#pad .shoulders{top:55%;padding:0 4vw}#pad .dpad,#pad .face{grid-template-columns:repeat(3,10vw);grid-template-rows:repeat(3,10vw)}#pad .analog{padding:0 17vw}#pad .center{top:100%}#viewbar{top:2px}}
+
+/* Independently editable controller layer. */
+#pad.customLayout .shoulders,#pad.customLayout .controls,#pad.customLayout .analog{display:none}
+#pad.customLayout #layoutLayer{position:absolute;inset:0;z-index:1;pointer-events:none}
+#pad.customLayout .layoutControl{position:absolute;left:var(--control-x);top:var(--control-y);width:var(--control-w);height:var(--control-h);aspect-ratio:auto;transform:translate(-50%,-50%);margin:0;padding:0;opacity:var(--control-alpha,.85);pointer-events:auto;touch-action:none;display:grid;place-items:center;line-height:1}
+#pad.customLayout .layoutControl.active{transform:translate(-50%,-50%) scale(.94);opacity:1}
+#pad.customLayout.faint .layoutControl{opacity:calc(var(--control-alpha,.85)*.5)}
+#pad.customLayout .layoutControl[data-bit="8"]{color:#6ee7b7}
+#pad.customLayout .layoutControl[data-bit="9"]{color:#fda4af}
+#pad.customLayout .layoutControl[data-bit="10"]{color:#93c5fd}
+#pad.customLayout .layoutControl[data-bit="11"]{color:#e9a8ff}
+#pad.customLayout .layoutControl[data-bit="8"],#pad.customLayout .layoutControl[data-bit="9"],#pad.customLayout .layoutControl[data-bit="10"],#pad.customLayout .layoutControl[data-bit="11"]{border-radius:50%}
+#pad.customLayout .layoutControl.layoutHidden{display:none}
+#pad.customLayout.layoutEditing .layoutControl{opacity:1;outline:1px dashed #8aa3ca;cursor:move}
+#pad.customLayout.layoutEditing .layoutControl.layoutHidden{display:grid;opacity:.35}
+#pad.customLayout.layoutEditing .layoutControl.layoutSelected{outline:2px solid #c4b5fd;z-index:2;box-shadow:0 0 10px #a78bfa}
+#pad.customLayout #disconnect{position:absolute;left:auto;right:3px;bottom:4px;transform:none;z-index:3;padding:5px 8px;font-size:10px}
+#viewbar{max-width:96%;white-space:nowrap;overflow-x:auto}
+#layoutEditor{position:absolute;z-index:5;left:50%;bottom:4px;transform:translateX(-50%);width:min(96%,720px);padding:7px 9px;background:#161d2df5;border:1px solid #65718c;border-radius:10px;font-size:11px;touch-action:pan-x;max-height:45%;overflow:auto}
+.editorHead,.editorActions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#layoutMessage{color:#bdc7dc;font-size:10px}
+.editorFields{display:flex;align-items:center;gap:12px;overflow-x:auto;padding:5px 0}
+.editorFields label{display:flex;flex-direction:column;gap:2px;min-width:75px;white-space:nowrap}
+.editorFields select{font:inherit;max-width:130px;padding:3px;background:#262f43;color:#fff;border:1px solid #69758e;border-radius:5px}
+.editorFields input[type=range]{width:82px;touch-action:pan-x;margin:0}
+.editorFields .editorCheck{flex-direction:row;align-items:center;min-width:90px}
+.editorActions{justify-content:flex-end}
+.editorActions button{font-size:11px;padding:4px 10px}
+#layoutSave{background:#6254b6;border-color:#b9a9ff}
+#pad.customLayout{touch-action:auto}
+#layoutEditor{touch-action:pan-x pan-y}
+#viewbar{touch-action:pan-x}
+#pad.customLayout .layoutControl.stick{border-radius:50%}
