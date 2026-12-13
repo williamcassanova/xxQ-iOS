@@ -1,0 +1,82 @@
+name: xxQ Pad iOS experimental build
+on:
+  push:
+    branches: [xxq-pad-ios-build]
+    paths: ['pad-ios/**', '.github/workflows/pad-ios.yml']
+permissions:
+  contents: read
+concurrency:
+  group: xxq-pad-ios-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test controller state and browser syntax
+        run: |
+          clang++ -std=c++17 -pthread pad-ios/ios-native/test_state.cpp -o /tmp/xxq-state-test
+          /tmp/xxq-state-test
+          node --check pad-ios/ios-native/direct.js
+      - name: Fetch pinned ARMSX2 source
+        run: |
+          git init upstream
+          git -C upstream remote add origin https://github.com/ARMSX2/ARMSX2.git
+          git -C upstream fetch --depth=1 origin 6dda8839a15d9f827809a21382163b9209b35ddb
+          git -C upstream checkout --detach FETCH_HEAD
+          git -C upstream submodule update --init --recursive --depth 1
+      - name: Apply controller overlay
+        run: |
+          python3 pad-ios/ios-native/apply.py upstream
+          git -C upstream diff --check
+      - name: Prepare Xcode toolchain
+        run: |
+          xcodebuild -version
+          cmake --version
+          ninja --version
+          if ! xcrun --sdk iphoneos --find metal >/dev/null 2>&1 || ! xcrun --sdk iphoneos --find metallib >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          rustup target add aarch64-apple-ios
+          df -h .
+      - name: Compile unsigned device IPA
+        working-directory: upstream/platforms/ios
+        env:
+          BUNDLE_ID: com.xxq.armsx2.pad
+          DISPLAY_NAME: ARMSX2 xxQ Pad
+          IPA_NAME: xxQ-Pad-ARMSX2-unsigned.ipa
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: bash scripts/build-ios-ipa.sh --fast
+      - name: Check package and checksum
+        run: |
+          mkdir -p dist
+          cp upstream/platforms/ios/build/device-fast/xxQ-Pad-ARMSX2-unsigned.ipa dist/
+          python3 - <<'PY'
+          import zipfile, plistlib
+          from pathlib import Path
+          p=Path('dist/xxQ-Pad-ARMSX2-unsigned.ipa')
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              roots=[n for n in z.namelist() if n.count('/')==2 and n.startswith('Payload/') and n.endswith('/Info.plist')]
+              assert len(roots)==1
+              info=plistlib.loads(z.read(roots[0]))
+              assert info['CFBundleIdentifier']=='com.xxq.armsx2.pad', info['CFBundleIdentifier']
+              print(info['CFBundleIdentifier'])
+          PY
+          (cd dist && shasum -a 256 *.ipa > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xxQ-Pad-iOS-unsigned
+          path: dist/
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xxQ-Pad-build-log
+          path: upstream/platforms/ios/build/device-fast/xcodebuild.log
+          retention-days: 3
+          if-no-files-found: ignore

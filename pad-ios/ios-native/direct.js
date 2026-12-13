@@ -1,0 +1,21 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let slot=1,token='',buttons=0,axes=[0,0,0,0],busy=false,epoch=0,queue=[];
+const pressed=new Map(),sticks=new Map();
+async function post(path,obj){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj),cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Connection error');return data;}
+function show(which){for(const id of ['join','pad','monitor'])$(id).hidden=id!==which;}
+function reset(){pressed.clear();sticks.clear();buttons=0;axes=[0,0,0,0];queue=[];document.querySelectorAll('.active').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.stick i').forEach(e=>e.style.transform='');}
+function fail(message){epoch++;token='';busy=false;reset();$('status').textContent='Offline';$('receiver').textContent='iPhone: offline';$('error').textContent=message;show('join');}
+function enqueue(){if(!token)return;if(queue.length>=20)queue.shift();queue.push({buttons,axes:axes.slice()});flush();}
+async function flush(){if(!token||busy)return;busy=true;const e=epoch,t=token;const data=queue.shift()||{buttons,axes:axes.slice()};try{const start=performance.now();await post('/input',{slot,token:t,...data});if(e===epoch)$('status').textContent='P'+slot+' · '+Math.round(performance.now()-start)+' ms';}catch(err){if(e===epoch)fail(err.message||'Connection lost');}finally{if(e===epoch){busy=false;if(queue.length)flush();}}}
+document.querySelectorAll('[data-join]').forEach(el=>{if(el.dataset.join==='monitor'){el.remove();return;}el.addEventListener('click',async()=>{if(busy||token)return;const pin=$('pin').value.trim();if(!/^\d{6}$/.test(pin)){$('error').textContent='Masukkan PIN 6 digit.';return;}busy=true;slot=Number(el.dataset.join);try{const m=await post('/join',{pin,slot});token=m.token;epoch++;reset();$('player').textContent='P'+slot;$('receiver').textContent='iPhone: online';$('error').textContent='';show('pad');}catch(e){$('error').textContent=e.message;}finally{busy=false;flush();}});});
+function clear(){reset();enqueue();}
+function recompute(){buttons=0;for(const bit of pressed.values())buttons|=1<<bit;enqueue();}
+function leave(){const t=token;token='';epoch++;busy=false;reset();if(t)post('/leave',{slot,token:t}).catch(()=>{});show('join');$('status').textContent='Offline';}
+$('disconnect').onclick=leave;$('back').onclick=leave;
+document.querySelectorAll('[data-bit]').forEach(el=>{const end=e=>{if(!pressed.has(e.pointerId))return;pressed.delete(e.pointerId);if(![...pressed.values()].includes(Number(el.dataset.bit)))el.classList.remove('active');recompute();};el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);pressed.set(e.pointerId,Number(el.dataset.bit));el.classList.add('active');recompute();});for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,end);});
+document.querySelectorAll('.stick').forEach(el=>{const i=Number(el.dataset.axis);function move(e){if(sticks.get(i)!==e.pointerId)return;const r=el.getBoundingClientRect(),radius=r.width*.35;let x=(e.clientX-r.left-r.width/2)/radius,y=(e.clientY-r.top-r.height/2)/radius;const n=Math.hypot(x,y);if(n>1){x/=n;y/=n;}if(n<.09)x=y=0;axes[i]=x;axes[i+1]=y;el.firstElementChild.style.transform='translate('+x*radius+'px,'+y*radius+'px)';}
+el.addEventListener('pointerdown',e=>{if(sticks.has(i))return;e.preventDefault();sticks.set(i,e.pointerId);el.setPointerCapture(e.pointerId);move(e);enqueue();});el.addEventListener('pointermove',move);for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,e=>{if(sticks.get(i)!==e.pointerId)return;sticks.delete(i);axes[i]=axes[i+1]=0;el.firstElementChild.style.transform='';enqueue();});});
+window.addEventListener('blur',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});window.addEventListener('pagehide',()=>{if(token)navigator.sendBeacon('/leave',new Blob([JSON.stringify({slot,token})],{type:'application/json'}));});document.addEventListener('contextmenu',e=>e.preventDefault());
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape');}}catch{}};
+setInterval(flush,33);
