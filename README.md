@@ -1,10 +1,8 @@
 <div align="center">
 
-# xxQ
+<img src="docs/images/banner.svg" alt="xxQ-iOS — Your Android. Your iOS development companion." width="100%">
 
-### Your Android. Your iOS development companion.
-
-**Sign · Install · Debug — without a desktop computer**
+**An experimental integration toolkit for authorized iOS development workflows on Android.**
 
 [![Release](https://img.shields.io/github/v/release/williamcassanova/xxQ-iOS?include_prereleases&style=flat-square)](https://github.com/williamcassanova/xxQ-iOS/releases)
 [![License](https://img.shields.io/github/license/williamcassanova/xxQ-iOS?style=flat-square)](LICENSE)
@@ -12,7 +10,7 @@
 ![Platform](https://img.shields.io/badge/platform-Android%20%2F%20Termux-34a853?style=flat-square)
 ![Status](https://img.shields.io/badge/status-experimental%20alpha-orange?style=flat-square)
 
-[Getting started](#getting-started) · [Commands](#commands) · [Compatibility](#compatibility) · [Releases](https://github.com/williamcassanova/xxQ-iOS/releases)
+[Alpha download](https://github.com/williamcassanova/xxQ-iOS/releases/tag/v0.1.0-alpha) · [Getting started](#getting-started) · [Commands](#commands) · [Compatibility](#compatibility) · [Releases](https://github.com/williamcassanova/xxQ-iOS/releases)
 
 </div>
 
@@ -23,6 +21,17 @@
 xxQ is an open-source integration toolkit that brings selected iOS development workflows to Android through Termux and USB OTG. It combines existing signing, device communication and debugging tools behind a unified command-line interface.
 
 The original prototype demonstrated IPA signing, USB installation and JIT activation with debugger detachment on an iPhone 12 Pro running iOS 26.3.1. The packaged alpha is intended for early testing and community feedback.
+
+## At a glance
+
+- **Platform:** Android ARM64, Termux and Ubuntu PRoot, with USB OTG.
+- **Release:** 0.1.0-alpha; upstream tools are separately installed.
+- **Validation:** Offline CLI and IPA tests. Original prototype hardware evidence is recorded separately from packaged-alpha validation.
+- **Scope:** Authorized devices and applications only. Normal Apple account and device trust requirements still apply.
+
+![Actual read-only xxQ CLI output showing version and selected help commands](docs/images/cli.svg)
+
+*Actual offline CLI output, rendered as a terminal illustration. It does not show an attached device or a successful hardware operation.*
 
 ## Features
 
